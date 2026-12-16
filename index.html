@@ -58,7 +58,7 @@ async function diag(){
 function rules(){show(`<div class="card"><h2>Правила тестування</h2><ul><li>Відповідь зараховується лише після кнопки «Зберегти відповідь».</li><li>Заборонено перемикати вкладки, згортати вікно та копіювати завдання: порушення фіксуються.</li><li>Після завершення часу робота здається автоматично.</li></ul><button class="p" onclick="verify()">Ознайомлений(а)</button></div><button onclick="out()">Вийти</button>`)}
 function verify(){const d=load(),mine=me(d).name.split(' ')[0];
  const other=shuffle([...new Set(d.students.map(s=>s.name.split(' ')[0]))].filter(n=>n!==mine));
- for(const n of shuffle(['Шевченко','Коваленко','Бондаренко','Ткаченко','Мельник']))if(n!==mine&&!other.includes(n))other.push(n);
+ for(const n of shuffle())if(n!==mine&&!other.includes(n))other.push(n);
  show(`<div class="card"><h2>Оберіть своє прізвище</h2>${shuffle([mine,...other.slice(0,3)]).map(n=>`<button class="chip" onclick="pick(this)">${esc(n)}</button>`).join('')}<div id="v"></div></div>`)}
 function pick(b){const ok=b.textContent===me(load()).name.split(' ')[0];if(!ok)log('Обрано чуже прізвище');$('#v').innerHTML=ok?`<p><button class="p" onclick="step='wait';route()">Перейти до очікування старту</button></p>`:'<p class="err">Увага! Ви обрали чуже прізвище. Зверніться до старшого інструктора в аудиторії для перевірки вашого робочого місця</p>'}
 function start(s){
