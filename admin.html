@@ -13,6 +13,43 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #cfd6df;padding
 </style></head><body>
 <header><b>ДТЕУ-Тест: CMS та сесії</b><button onclick="tab(0)">Дисципліни</button><button onclick="tab(1)">Контингент</button><button onclick="tab(2)">Сесії та ORA</button><button onclick="tab(3)">Звіти</button></header>
 <main id="m"></main>
+<script type="text/plain" id="tpl">Ти укладач екзаменаційних білетів. Склади білет і поверни ЛИШЕ коректний JSON за зразком, без пояснень.
+
+Дисципліна: [НАЗВА]
+Тема або матеріал: [ТЕМА ЧИ ТЕКСТ ЛЕКЦІЙ]
+Кількість запитань: [ЧИСЛО]
+
+Правила:
+- Правильний варіант позначай зірочкою * на початку.
+- mc: рівно один правильний. multi: один або кілька правильних.
+- short: в options усі прийнятні відповіді.
+- match: кожен рядок "умова || відповідь", від 2 до 10 пар.
+- gap: у text пропуски [[правильне слово]], в options лише зайві слова.
+- drop: у text списки [[*правильний|хибний|хибний]], options порожній.
+- ora: в options критерії оцінювання, max це максимальний бал.
+- passage необов'язковий: мітка з passages; до одного пасажу 2-5 запитань.
+- У HTML вживай лише одинарні лапки.
+
+Зразок:
+{
+ "name": "Правознавство",
+ "time": 60,
+ "scale": "200",
+ "reference": "",
+ "passages": {"case1": "<p>Текст кейсу</p>"},
+ "questions": [
+  {"type": "mc", "text": "Запитання?", "options": ["*Правильна", "Хибна", "Хибна"]},
+  {"type": "multi", "text": "Оберіть усі правильні.", "options": ["*Так", "*Теж так", "Ні"]},
+  {"type": "short", "text": "Скільки буде 2+3?", "options": ["5", "п'ять"]},
+  {"type": "match", "text": "Установіть відповідність.", "options": ["А1 || Б1", "А2 || Б2"]},
+  {"type": "gap", "text": "Київ є [[столицею]] України.", "options": ["містом-портом"]},
+  {"type": "drop", "text": "2+2 = [[*4|5|6]]", "options": []},
+  {"type": "mc", "text": "Перше запитання до кейсу", "options": ["*Так", "Ні"], "passage": "case1"},
+  {"type": "mc", "text": "Друге запитання до кейсу", "options": ["*Так", "Ні"], "passage": "case1"},
+  {"type": "ora", "text": "Напишіть есе.", "options": ["Аргументація"], "max": 10}
+ ]
+}
+</script>
 <script>
 const KEY='dteu',$=s=>document.querySelector(s),V=id=>$('#'+id).value.trim();
 const empty=()=>({subjects:[],students:[],run:{},att:{},log:[]});
@@ -31,7 +68,7 @@ const opt=(v,t,s)=>`<option value="${esc(v)}" ${v===s?'selected':''}>${esc(t)}</
 const TYPES={multi:'Кілька правильних відповідей',short:'Введення тексту або числа',mc:'Одна правильна відповідь',match:'Відповідність',gap:'Заповніть пропуски',drop:'Випадаючі списки',ora:'Відкрита відповідь (ORA)'};
 const HELP={multi:'Варіанти по рядках, кожен правильний позначте *',short:'Прийнятні відповіді по рядках',mc:'Варіанти по рядках, правильний позначте *',match:'Пари по рядках: умова || відповідь',gap:'У тексті: [[слово]]. Тут: зайві слова банку, по рядках',drop:'У тексті: [[*правильний|хибний|хибний]]. Це поле порожнє',ora:'Критерії оцінювання (бачить лише екзаменатор)'};
 function subjects(d){const s=d.subjects.find(x=>x.id===sel),q=s?.q.find(x=>x.id===edit);
-return `<div class="card"><h2>${s?'Налаштування дисципліни':'Нова дисципліна'}</h2><input id="sn" placeholder="Назва" value="${esc(s?.name)}"> Хвилин <input id="st" type="number" min="1" value="${s?.time||60}" style="width:80px"> Питань у білеті <input id="sc" type="number" min="1" value="${s?.count||20}" style="width:80px"> <select id="ss">${opt('200','100–200',s?.scale)}${opt('100','0–100',s?.scale)}</select><textarea id="sr" placeholder="Довідкові матеріали (HTML, необов’язково)">${esc(s?.ref)}</textarea><button class="p" onclick="saveS()">Зберегти дисципліну</button> <button onclick="sel=edit=null;render()">Нова</button> <button onclick="demo()">Створити демо-дані</button></div>
+return `<div class="card"><h2>Завантажити готовий білет</h2><button onclick="copyTpl()">Скопіювати шаблон для ШІ</button><p><label>Файл білета (.json або .txt) <input type="file" accept=".json,.txt" onchange="this.files[0].text().then(importTicket)"></label></p><textarea id="tj" placeholder="Або вставте сюди відповідь ШІ"></textarea><button class="p" onclick="importTicket(V('tj'))">Завантажити білет</button></div><div class="card"><h2>${s?'Налаштування дисципліни':'Нова дисципліна'}</h2><input id="sn" placeholder="Назва" value="${esc(s?.name)}"> Хвилин <input id="st" type="number" min="1" value="${s?.time||60}" style="width:80px"> Питань у білеті <input id="sc" type="number" min="1" value="${s?.count||20}" style="width:80px"> <select id="ss">${opt('200','100–200',s?.scale)}${opt('100','0–100',s?.scale)}</select><textarea id="sr" placeholder="Довідкові матеріали (HTML, необов’язково)">${esc(s?.ref)}</textarea><button class="p" onclick="saveS()">Зберегти дисципліну</button> <button onclick="sel=edit=null;render()">Нова</button> <button onclick="demo()">Створити демо-дані</button></div>
 <div class="card"><table><tr><th>Дисципліна</th><th>Питань</th><th>Стан</th><th></th></tr>${d.subjects.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.q.length}</td><td>${x.published?'Опубліковано':'Чернетка'}</td><td><button onclick="sel='${x.id}';edit=null;render()">Відкрити</button> <button onclick="publish('${x.id}')">Опублікувати</button> <button onclick="delS('${x.id}')">Видалити</button></td></tr>`).join('')}</table></div>
 ${s?`<div class="card"><h2>${q?'Редагування завдання':'Нове завдання'}: ${esc(s.name)}</h2><select id="qt" onchange="$('#h').textContent=HELP[this.value]">${Object.entries(TYPES).map(([k,v])=>opt(k,v,q?.type||'mc')).join('')}</select>
 <textarea id="qx" placeholder="Текст завдання (дозволено HTML: таблиці, MathML, img, b, i)">${esc(q?.src?.text)}</textarea><div id="h">${HELP[q?.type||'mc']}</div><textarea id="qo">${esc(q?.src?.opts)}</textarea>
@@ -60,6 +97,15 @@ function publish(id){const d=load(),s=d.subjects.find(x=>x.id===id),er=[];
  const bad=[...new Set(d.students.map(x=>x.subject).filter(n=>!d.subjects.some(y=>y.name===n)))];if(bad.length)er.push('Назви у списку студентів не збігаються з дисциплінами: '+bad.join(', '));
  const g={};s.q.forEach(q=>q.ctx&&(g[q.ctx]=(g[q.ctx]||0)+1));for(const k in g)if(g[k]<2||g[k]>5||!s.ctx?.[k])er.push(`Пасаж «${k}»: потрібен текст і 2–5 завдань`);
  if(er.length)return alert(er.join('\n'));upd(x=>x.subjects.find(y=>y.id===id).published=true);render()}
+
+function copyTpl(){const t=$('#tpl').textContent;navigator.clipboard.writeText(t).then(()=>alert('Шаблон скопійовано')).catch(()=>{$('#tj').value=t;$('#tj').select()})}
+function importTicket(raw){let t;try{t=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1))}catch(e){return alert('Не вдалося прочитати JSON. Попросіть ШІ виправити формат. '+e.message)}
+ const name=String(t.name||'').trim().replace(/\s+/g,' '),er=[];
+ if(!name||!Array.isArray(t.questions)||!t.questions.length)return alert('У білеті немає назви або запитань');
+ if(load().subjects.some(s=>s.name.toLowerCase()===name.toLowerCase()))return alert('Дисципліна «'+name+'» вже є. Видаліть її або змініть назву в білеті.');
+ const q=t.questions.map((x,i)=>{try{if(!TYPES[x.type])throw 'невідомий тип';const p=parse(x.type,String(x.text||''),(x.options||[]).join('\n'));p.id=uid();p.ctx=x.passage||'';if(p.ctx&&!t.passages?.[p.ctx])throw 'немає тексту пасажу';if(x.type==='ora')p.max=+x.max||10;return p}catch(e){er.push('Запитання '+(i+1)+': '+(e.message||e))}});
+ if(er.length)return alert(er.join('\n'));
+ upd(d=>d.subjects.push({id:sel=uid(),name,time:+t.time||60,count:q.length,scale:String(t.scale)==='100'?'100':'200',ref:t.reference||'',ctx:t.passages||{},q,published:false}));edit=null;render();alert('Завантажено запитань: '+q.length+'. Перевірте відповіді та натисніть «Опублікувати».')}
 
 /* Контингент */
 function students(d){return `<div class="card"><h2>Імпорт CSV (Tests.csv)</h2><p>Колонки: ПІБ; номер квитка; група; предмет; аудиторія; код (необов’язково). Перший рядок є заголовком.</p><input type="file" accept=".csv" onchange="csv(this.files[0])"><h2>Додати вручну</h2><input id="n" placeholder="Прізвище Ім’я По батькові"> <input id="b" placeholder="Квиток"> <input id="g" placeholder="Група"> <select id="s">${d.subjects.map(x=>opt(x.name,x.name)).join('')}</select> <input id="r" placeholder="Аудиторія/ТЕЦ"> <button class="p" onclick="addOne()">Додати</button></div>
