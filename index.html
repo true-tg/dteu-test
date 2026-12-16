@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ДТЕУ-Тест: кабінет здобувача</title>
+<style>
+:root{--b:#0057B7;--y:#FFD700;--g:#1b7f4b;--r:#b3261e;--bg:#F8F9FA;--l:#cfd6df}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Inter,Roboto,Arial,sans-serif;background:var(--bg);color:#17202b}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--b);color:#fff;padding:10px 20px;border-bottom:4px solid var(--y)}header b{flex:1}
+main{max-width:1100px;margin:20px auto;padding:0 14px}
+.card{background:#fff;border:1px solid var(--l);border-radius:6px;padding:20px;margin-bottom:14px;overflow-x:auto}
+button,input,select,textarea{font:inherit;padding:8px 14px;border:1px solid var(--l);border-radius:4px;background:#fff;color:inherit}
+button{cursor:pointer}.p{background:var(--b);border-color:var(--b);color:#fff}textarea{width:100%;min-height:180px}
+.nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.nav button{width:42px;padding:6px 0;background:#d9dde3}
+.nav .seen{background:#fff}.nav .saved{background:var(--g);color:#fff}.nav .cur{outline:3px solid var(--b)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}.split>.card{max-height:65vh;overflow:auto}@media(max-width:750px){.split{grid-template-columns:1fr}}
+.err{background:#fde8e6;border:2px solid var(--r);color:var(--r);padding:12px;border-radius:4px}
+.chip{margin:4px;border-color:var(--b)}.gap{display:inline-block;min-width:110px;margin:2px;border-style:dashed}
+table{border-collapse:collapse}td,th{border:1px solid var(--l);padding:6px 10px;text-align:left}img{max-width:100%}
+dialog{border:1px solid var(--l);border-radius:6px;max-width:900px;width:94%}
+</style></head><body>
+<header><b id="ttl">ДТЕУ-Тест</b><span id="who"></span><span id="tm" style="font-size:22px"></span><span id="act"></span><button id="pb">Інструктор</button></header>
+<main id="m"></main><dialog id="dl"></dialog>
+<script>
+const KEY='dteu',$=s=>document.querySelector(s);
+const load=()=>{try{return Object.assign({subjects:[],students:[],run:{},att:{},log:[]},JSON.parse(localStorage.getItem(KEY)))}catch(e){return{subjects:[],students:[],run:{},att:{},log:[]}}};
+const upd=f=>{const d=load();f(d);try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){alert('Сховище переповнене або недоступне')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function clean(h){const d=new DOMParser().parseFromString(h||'','text/html');d.querySelectorAll('script,iframe,object,embed,link,meta,base,form,style').forEach(e=>e.remove());d.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^on/i.test(a.name)||/javascript:/i.test(a.value))e.removeAttribute(a.name)}));return d.body.innerHTML}
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let sid=sessionStorage.getItem('sid'),step='',cur=0,draft={};
+const me=d=>d.students.find(s=>s.id===sid);
+const subj=(d,st)=>d.subjects.find(s=>s.name===st.subject&&s.published);
+const log=(msg,id=sid)=>upd(d=>d.log.push({t:new Date().toLocaleString('uk'),sid:id,msg}));
+const show=h=>$('#m').innerHTML=h;
+
+function route(){
+ const d=load(),st=me(d);$('#tm').textContent=$('#act').textContent=$('#who').textContent='';$('#ttl').textContent='ДТЕУ-Тест';
+ if(!st)return login();
+ $('#who').textContent=st.name;
+ const s=subj(d,st),a=d.att[sid];
+ if(!s)return show(`<div class="card">Предмет «${esc(st.subject)}» ще не опубліковано. Зверніться до інструктора.</div><button onclick="out()">Вийти</button>`);
+ $('#ttl').textContent=s.name;
+ if(a?.done)return result(d,s,a);
+ if(a)return exam();
+ if(step==='wait'){if(d.run[s.id])return start(s);return show(`<div class="card"><h2>Зала очікування</h2><p>Тест відкриється автоматично, щойно інструктор розпочне сесію.</p><p>Тривалість: ${s.time} хв.</p></div>`)}
+ rules();
+}
+function login(){show(`<div class="card"><h2>Вхід на тестування</h2><p><input id="code" placeholder="Код доступу з аркуша учасника" autocomplete="off"> <button class="p" onclick="enter()">Увійти</button></p><div id="e"></div></div><div class="card"><button onclick="diag()">Перевірка готовності ПК</button><div id="dg"></div></div>`)}
+function enter(){const st=load().students.find(s=>s.code.toLowerCase()===$('#code').value.trim().toLowerCase());if(!st)return $('#e').innerHTML='<p class="err">Код не знайдено. Перевірте код або попросіть інструктора імпортувати пакет екзамену.</p>';sid=st.id;sessionStorage.setItem('sid',sid);step='';route()}
+function out(){sessionStorage.removeItem('sid');sid=null;step='';draft={};cur=0;route()}
+async function diag(){
+ const nav=performance.getEntriesByType('navigation')[0],ms=Math.round(nav?nav.domContentLoadedEventEnd:0);
+ $('#dg').innerHTML='<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>';const f=$('#dg math').getBoundingClientRect().height>20;
+ const img=await new Promise(r=>{const i=new Image();i.onload=()=>r(true);i.onerror=()=>r(false);i.src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'});
+ let ls=true;try{localStorage.setItem('t','1');localStorage.removeItem('t')}catch(e){ls=false}
+ const c=[['Швидкість завантаження ('+ms+' мс)',ms<5000],['Формули (MathML)',f],['Зображення',img],['Drag-and-Drop','ondragstart' in document.body],['Контроль перемикання вкладок','visibilityState' in document],['Локальне сховище',ls]];
+ $('#dg').innerHTML=c.map(x=>`<div>${x[1]?'✅':'❌'} ${x[0]}</div>`).join('')+`<h3>${c.every(x=>x[1])?'Готово до тестування':'Є проблеми, покличте інструктора'}</h3>`;
+}
+function rules(){show(`<div class="card"><h2>Правила тестування</h2><ul><li>Відповідь зараховується лише після кнопки «Зберегти відповідь».</li><li>Заборонено перемикати вкладки, згортати вікно та копіювати завдання: порушення фіксуються.</li><li>Після завершення часу робота здається автоматично.</li></ul><button class="p" onclick="verify()">Ознайомлений(а)</button></div><button onclick="out()">Вийти</button>`)}
+function verify(){const d=load(),mine=me(d).name.split(' ')[0];
+ const other=shuffle([...new Set(d.students.map(s=>s.name.split(' ')[0]))].filter(n=>n!==mine));
+ for(const n of shuffle(['Шевченко','Коваленко','Бондаренко','Ткаченко','Мельник']))if(n!==mine&&!other.includes(n))other.push(n);
+ show(`<div class="card"><h2>Оберіть своє прізвище</h2>${shuffle([mine,...other.slice(0,3)]).map(n=>`<button class="chip" onclick="pick(this)">${esc(n)}</button>`).join('')}<div id="v"></div></div>`)}
+function pick(b){const ok=b.textContent===me(load()).name.split(' ')[0];if(!ok)log('Обрано чуже прізвище');$('#v').innerHTML=ok?`<p><button class="p" onclick="step='wait';route()">Перейти до очікування старту</button></p>`:'<p class="err">Увага! Ви обрали чуже прізвище. Зверніться до старшого інструктора в аудиторії для перевірки вашого робочого місця</p>'}
+function start(s){
+ const groups={};s.q.forEach(q=>(groups[q.ctx||q.id]??=[]).push(q.id));
+ let ids=[];for(const g of shuffle(Object.values(groups)))if(ids.length+g.length<=s.count)ids.push(...g);
+ if(!ids.length)ids=Object.values(groups)[0]||[];
+ upd(d=>d.att[sid]={subject:s.id,ids,ans:{},seen:{},end:Date.now()+s.time*60000,done:false});cur=0;draft={};exam();
+}
+function exam(){
+ const d=load(),a=d.att[sid],s=d.subjects.find(x=>x.id===a.subject);if(!s)return show('<div class="card">Дисципліну видалено.</div>');
+ const q=s.q.find(x=>x.id===a.ids[cur]);if(!a.seen[q.id]){a.seen[q.id]=1;upd(x=>x.att[sid].seen[q.id]=1)}
+ const v=draft[q.id]??=JSON.parse(JSON.stringify(a.ans[q.id]??(q.type==='ora'?'':[])));
+ $('#act').innerHTML=(s.ref?'<button onclick="ref()">Довідкові матеріали</button> ':'')+'<button onclick="confirmEnd()">Завершити роботу над тестом</button>';
+ const sel=(i,opts)=>`<select onchange="set(${i},this.value)"><option value="">Оберіть</option>${opts.map(o=>`<option value="${esc(o[0])}" ${String(v[i])===String(o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
+ let n=0,b='';
+ if(q.type==='mc')b=`<div>${clean(q.text)}</div>`+q.opts.map((o,i)=>`<label class="card" style="display:block"><input type="radio" name="r" ${v[0]===i?'checked':''} onchange="set(0,${i})"> ${clean(o)}</label>`).join('');
+ if(q.type==='match')b=`<div>${clean(q.text)}</div><table>${q.left.map((l,i)=>`<tr><td>${i+1}. ${clean(l)}</td><td>${sel(i,q.right.map((_,j)=>[j,'АБВГДЕЖЗИК'[j]]))}</td></tr>`).join('')}</table>`+q.right.map((r,j)=>`<p><b>${'АБВГДЕЖЗИК'[j]}.</b> ${clean(r)}</p>`).join('');
+ if(q.type==='drop')b=clean(q.text).replace(/\[\[\]\]/g,()=>{const i=n++;return sel(i,q.lists[i].map(o=>[o,o]))});
+ if(q.type==='gap'){const used=[...v];b=clean(q.text).replace(/\[\[\]\]/g,()=>{const i=n++;return `<button class="gap" ondragover="event.preventDefault()" ondrop="event.preventDefault();set(${i},event.dataTransfer.getData('text'),1)" onclick="set(${i},'',1)">${esc(v[i]||'…')}</button>`});
+  const bank=q.bank.filter(w=>{const k=used.indexOf(w);if(k<0)return true;used.splice(k,1);return false});
+  b+='<p>Банк слів (перетягніть або натисніть; натисніть на пропуск, щоб повернути слово):</p>'+bank.map(w=>`<button class="chip" draggable="true" data-w="${esc(w)}" ondragstart="event.dataTransfer.setData('text',this.dataset.w)" onclick="fill(this.dataset.w)">${esc(w)}</button>`).join('')}
+ if(q.type==='ora')b=`<div>${clean(q.text)}</div><textarea oninput="draft['${q.id}']=this.value">${esc(v)}</textarea>`;
+ const saved=q.id in a.ans;
+ const main=`<div class="card"><h3>Завдання ${cur+1} з ${a.ids.length}</h3>${b}<p><button class="p" onclick="save()">Зберегти відповідь</button> ${saved?'Відповідь збережено':''}</p><button onclick="go(${cur-1})" ${cur?'':'disabled'}>Назад</button> <button onclick="go(${cur+1})" ${cur<a.ids.length-1?'':'disabled'}>Далі</button></div>`;
+ const ctx=q.ctx&&s.ctx?.[q.ctx];
+ show(`<div class="nav">${a.ids.map((id,i)=>`<button class="${id in a.ans?'saved':a.seen[id]?'seen':''} ${i===cur?'cur':''}" onclick="go(${i})">${i+1}</button>`).join('')}</div>${ctx?`<div class="split"><div class="card">${clean(ctx)}</div>${main}</div>`:main}`);
+ tick();
+}
+const qid=()=>load().att[sid].ids[cur];
+function set(i,val,gap){const id=qid(),q=load().subjects.flatMap(s=>s.q).find(x=>x.id===id);draft[id][i]=val;if(gap||q.type==='gap')exam()}
+function fill(w){const id=qid(),q=load().subjects.flatMap(s=>s.q).find(x=>x.id===id);for(let i=0;i<q.key.length;i++)if(!draft[id][i]){draft[id][i]=w;break}exam()}
+function save(){const id=qid(),v=draft[id],empty=typeof v==='string'?!v.trim():!v.some(x=>x!==''&&x!=null);if(Date.now()>load().att[sid].end)return finish();upd(d=>{if(empty)delete d.att[sid].ans[id];else d.att[sid].ans[id]=v});exam()}
+function go(i){delete draft[qid()];cur=i;exam()}
+function ref(){const d=load(),s=subj(d,me(d));$('#dl').innerHTML=clean(s.ref)+'<form method="dialog"><button>Закрити</button></form>';$('#dl').showModal()}
+function confirmEnd(){$('#dl').innerHTML='<p>Ви впевнені, що хочете завершити тест? Незбережені відповіді не зарахуються.</p><form method="dialog"><button>Повернутися</button> <button class="p" onclick="finish()">Завершити</button></form>';$('#dl').showModal()}
+function finish(){upd(d=>{const a=d.att[sid],s=d.subjects.find(x=>x.id===a.subject);let score=0,max=0,oraMax=0;
+ for(const id of a.ids){const q=s.q.find(x=>x.id===id),v=a.ans[id];if(q.type==='ora'){oraMax+=q.max;continue}max+=q.key.length;score+=q.key.filter((k,i)=>v&&String(v[i])===String(k)).length}
+ Object.assign(a,{done:true,score,max,oraMax,ora:null,left:Math.max(0,a.end-Date.now()),finished:new Date().toLocaleString('uk')})});draft={};$('#dl').close();route()}
+function scaled(s,a){const t=a.max+a.oraMax,p=t?(a.score+(a.ora||0))/t:0;return Math.round(s.scale==='200'?100+100*p:100*p)}
+function result(d,s,a){const w=a.oraMax&&a.ora===null;show(`<div class="card"><h2>${w?'Попередній результат':'Результат'}</h2><p>Тестові бали за автоматичними завданнями: <b>${a.score} з ${a.max}</b></p><p>Бал за шкалою ДТЕУ (${s.scale==='200'?'100–200':'0–100'}): <b style="font-size:32px">${scaled(s,a)}</b></p>${w?'<p>Очікує перевірки відкритої відповіді</p>':''}</div><button onclick="out()">Вийти</button>`)}
+function tick(){const a=sid&&load().att[sid];if(!a||a.done)return $('#tm').textContent='';const s=Math.max(0,Math.ceil((a.end-Date.now())/1000));$('#tm').textContent=[s/3600,s/60%60,s%60].map(x=>String(x|0).padStart(2,'0')).join(':');if(!s)finish()}
+
+/* Імітація SEB */
+let last=0;function violate(m){const a=sid&&load().att[sid];if(a&&!a.done&&Date.now()-last>1000){last=Date.now();log(m)}}
+document.addEventListener('visibilitychange',()=>document.hidden&&violate('Перемикання вкладки або згортання вікна'));
+addEventListener('blur',()=>violate('Вікно втратило фокус'));
+['copy','cut','contextmenu'].forEach(e=>document.addEventListener(e,ev=>{const a=sid&&load().att[sid];if(a&&!a.done){ev.preventDefault();violate('Спроба копіювання')}}));
+addEventListener('keyup',e=>e.key==='PrintScreen'&&violate('Натиснуто PrintScreen'));
+
+/* Панель інструктора */
+let pro=false;
+$('#pb').onclick=()=>{if(!pro){const p=prompt('PIN інструктора');if(p!=='2026')return p!==null&&alert('Невірний PIN')}pro=true;panel();$('#dl').showModal()};
+function panel(){const d=load();$('#dl').innerHTML=`<h2>Панель інструктора</h2><h3>Сесії</h3>${d.subjects.filter(s=>s.published).map(s=>`<p>${esc(s.name)} <button class="p" onclick="runS('${s.id}')">${d.run[s.id]?'Зупинити доступ':'Розпочати сесію'}</button></p>`).join('')||'<p>Немає опублікованих предметів. Імпортуйте пакет.</p>'}
+<h3>Здобувачі</h3><table>${d.students.map(s=>{const a=d.att[s.id];return `<tr><td>${esc(s.name)}</td><td>${esc(s.room)}</td><td>${a?a.done?'Завершено':'Проходить':'Не розпочав'}</td><td>${a?.done?`<button onclick="reopen('${s.id}')">Відновити</button> `:''}<button onclick="note('${s.id}')">Порушення</button></td></tr>`}).join('')}</table>
+<h3>Журнал</h3>${d.log.slice(-30).reverse().map(l=>`<div>${esc(l.t)} · ${esc(d.students.find(s=>s.id===l.sid)?.name)}: ${esc(l.msg)}</div>`).join('')||'Порушень немає'}
+<p><label>Імпорт пакета екзамену <input type="file" accept=".json" onchange="imp(this.files[0])"></label></p><button onclick="exp()">Експортувати результати (.json)</button> <button onclick="$('#dl').close()">Закрити</button>`}
+function runS(id){upd(d=>d.run[id]=!d.run[id]);panel();if(step==='wait')route()}
+function reopen(id){upd(d=>{const a=d.att[id];a.done=false;a.end=Date.now()+Math.max(a.left||0,600000)});log('Сесію відновлено інструктором',id);panel()}
+function note(id){const m=prompt('Опис порушення');if(m){log(m,id);panel()}}
+async function imp(f){try{const p=JSON.parse(await f.text());if(p.kind!=='dteu-package')throw 0;upd(d=>{d.subjects=p.subjects;d.students=p.students;d.run={}});panel();route()}catch(e){alert('Це не пакет екзамену ДТЕУ-Тест')}}
+function exp(){const d=load(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'dteu-results',att:d.att,log:d.log})],{type:'application/json'}));a.download='results-'+Date.now()+'.json';a.click()}
+
+addEventListener('storage',e=>{if(e.key!==KEY)return;const d=load();if($('#dl').open&&pro&&$('#dl h2'))panel();const a=sid&&d.att[sid];if(step==='wait'&&!a)route();else if(a&&!a.done&&$('.nav')===null)route()});
+setInterval(()=>{tick();if(step==='wait'&&sid){const d=load(),st=me(d),s=st&&subj(d,st);if(s&&d.run[s.id]&&!d.att[sid])route()}},1000);
+route();
+</script></body></html>
