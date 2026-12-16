@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ДТЕУ-Тест: екзаменатор і адміністратор</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,Roboto,Arial,sans-serif;background:#F8F9FA;color:#17202b}
+header{background:#0057B7;color:#fff;padding:10px 20px;border-bottom:4px solid #FFD700;display:flex;gap:8px;flex-wrap:wrap;align-items:center}header b{flex:1}
+main{max-width:1100px;margin:20px auto;padding:0 14px}
+.card{background:#fff;border:1px solid #cfd6df;border-radius:6px;padding:18px;margin-bottom:14px;overflow-x:auto}
+button,input,select,textarea{font:inherit;padding:7px 12px;border:1px solid #cfd6df;border-radius:4px;background:#fff;color:#17202b;margin:3px 0}
+button{cursor:pointer}.p{background:#0057B7;border-color:#0057B7;color:#fff}textarea{width:100%;min-height:80px}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #cfd6df;padding:5px 8px;text-align:left}
+.bar{height:14px;background:#0057B7}@media print{header,.np{display:none}}
+</style></head><body>
+<header><b>ДТЕУ-Тест: CMS та сесії</b><button onclick="tab(0)">Дисципліни</button><button onclick="tab(1)">Контингент</button><button onclick="tab(2)">Сесії та ORA</button><button onclick="tab(3)">Звіти</button></header>
+<main id="m"></main>
+<script>
+const KEY='dteu',$=s=>document.querySelector(s),V=id=>$('#'+id).value.trim();
+const empty=()=>({subjects:[],students:[],run:{},att:{},log:[]});
+const load=()=>{try{return Object.assign(empty(),JSON.parse(localStorage.getItem(KEY)))}catch(e){return empty()}};
+const upd=f=>{const d=load();f(d);try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){alert('Сховище переповнене або недоступне')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const code=()=>Math.random().toString(36).slice(2,8).toUpperCase();
+let cur=0,sel=null,edit=null;
+const tab=n=>{cur=n;render()};
+function render(){const d=load();$('#m').innerHTML=[subjects,students,sessions,reports][cur](d)}
+const opt=(v,t,s)=>`<option value="${esc(v)}" ${v===s?'selected':''}>${esc(t)}</option>`;
+
+/* Дисципліни та конструктор */
+const TYPES={mc:'Одна правильна відповідь',match:'Відповідність',gap:'Заповніть пропуски',drop:'Випадаючі списки',ora:'Відкрита відповідь (ORA)'};
+const HELP={mc:'Варіанти по рядках, правильний позначте *',match:'Пари по рядках: умова || відповідь',gap:'У тексті: [[слово]]. Тут: зайві слова банку, по рядках',drop:'У тексті: [[*правильний|хибний|хибний]]. Це поле порожнє',ora:'Критерії оцінювання (бачить лише екзаменатор)'};
+function subjects(d){const s=d.subjects.find(x=>x.id===sel),q=s?.q.find(x=>x.id===edit);
+return `<div class="card"><h2>${s?'Налаштування дисципліни':'Нова дисципліна'}</h2><input id="sn" placeholder="Назва" value="${esc(s?.name)}"> Хвилин <input id="st" type="number" min="1" value="${s?.time||60}" style="width:80px"> Питань у білеті <input id="sc" type="number" min="1" value="${s?.count||20}" style="width:80px"> <select id="ss">${opt('200','100–200',s?.scale)}${opt('100','0–100',s?.scale)}</select><textarea id="sr" placeholder="Довідкові матеріали (HTML, необов’язково)">${esc(s?.ref)}</textarea><button class="p" onclick="saveS()">Зберегти дисципліну</button> <button onclick="sel=edit=null;render()">Нова</button> <button onclick="demo()">Створити демо-дані</button></div>
+<div class="card"><table><tr><th>Дисципліна</th><th>Питань</th><th>Стан</th><th></th></tr>${d.subjects.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.q.length}</td><td>${x.published?'Опубліковано':'Чернетка'}</td><td><button onclick="sel='${x.id}';edit=null;render()">Відкрити</button> <button onclick="publish('${x.id}')">Опублікувати</button> <button onclick="delS('${x.id}')">Видалити</button></td></tr>`).join('')}</table></div>
+${s?`<div class="card"><h2>${q?'Редагування завдання':'Нове завдання'}: ${esc(s.name)}</h2><select id="qt" onchange="$('#h').textContent=HELP[this.value]">${Object.entries(TYPES).map(([k,v])=>opt(k,v,q?.type)).join('')}</select>
+<textarea id="qx" placeholder="Текст завдання (дозволено HTML: таблиці, MathML, img, b, i)">${esc(q?.src?.text)}</textarea><div id="h">${HELP[q?.type||'mc']}</div><textarea id="qo">${esc(q?.src?.opts)}</textarea>
+Макс. бал ORA <input id="qm" type="number" min="1" value="${q?.max||10}" style="width:80px"><br><input id="qc" placeholder="Мітка пасажу (напр. кейс1)" value="${esc(q?.ctx)}"><textarea id="qp" placeholder="Текст пасажу (достатньо ввести в одному із завдань; 2–5 завдань на пасаж)">${esc(s.ctx?.[q?.ctx])}</textarea><button class="p" onclick="saveQ()">Зберегти завдання</button></div>
+<div class="card">${s.q.map((x,i)=>`<p>${i+1}. [${TYPES[x.type]}] ${esc(x.src.text.slice(0,80))} <button onclick="edit='${x.id}';render()">Змінити</button> <button onclick="delQ('${x.id}')">Видалити</button></p>`).join('')||'Додайте перше завдання.'}</div>`:''}`}
+function saveS(){const name=V('sn').replace(/\s+/g,' ');if(!name)return alert('Вкажіть назву');if(load().subjects.some(x=>x.id!==sel&&x.name.toLowerCase()===name.toLowerCase()))return alert('Дисципліна з такою назвою вже є');
+const o={name,time:+V('st')||60,count:+V('sc')||20,scale:V('ss'),ref:V('sr'),published:false};upd(d=>{const s=d.subjects.find(x=>x.id===sel);if(s)Object.assign(s,o);else d.subjects.push({id:sel=uid(),q:[],ctx:{},...o})});render()}
+function parse(type,text,opts){
+ const L=opts.split('\n').map(x=>x.trim()).filter(Boolean),q={type,src:{text,opts}},fail=m=>{throw m};
+ if(!text.trim())fail('Порожній текст завдання');q.text=text.trim();
+ if(type==='mc'){const k=L.flatMap((x,i)=>x[0]==='*'?[i]:[]);if(L.length<2||k.length!==1)fail('Потрібно щонайменше 2 варіанти та рівно один із *');q.opts=L.map(x=>x.replace(/^\*\s*/,''));q.key=k}
+ if(type==='match'){const P=L.map(x=>x.split('||').map(y=>y.trim()));if(P.length<2||P.length>10||P.some(p=>p.length!==2||!p[0]||!p[1]))fail('Від 2 до 10 пар у форматі: умова || відповідь');const order=shuffle(P.map((_,i)=>i));q.left=P.map(p=>p[0]);q.right=order.map(i=>P[i][1]);q.key=P.map((_,i)=>order.indexOf(i))}
+ if(type==='gap'||type==='drop'){const found=[...q.text.matchAll(/\[\[(.*?)\]\]/g)].map(m=>m[1]);if(!found.length)fail('Немає пропусків [[…]]');q.text=q.text.replace(/\[\[.*?\]\]/g,'[[]]');
+  if(type==='gap'){q.key=found.map(x=>x.trim());if(q.key.some(x=>!x))fail('Порожній пропуск');q.bank=shuffle([...q.key,...L])}
+  else{q.key=[];q.lists=found.map(f=>{const o=f.split('|').map(x=>x.trim()),k=o.filter(x=>x[0]==='*');const c=o.map(x=>x.replace(/^\*/,'').trim());if(c.length<2||c.some(x=>!x||x==='null')||k.length!==1)fail('Список: щонайменше 2 непорожні варіанти та один із *');q.key.push(k[0].slice(1).trim());return c})}}
+ return q}
+function saveQ(){try{const q=parse(V('qt'),V('qx'),V('qo')),c=V('qc'),p=V('qp');q.id=edit||uid();q.ctx=c;if(q.type==='ora')q.max=+V('qm')||10;
+ upd(d=>{const s=d.subjects.find(x=>x.id===sel),i=s.q.findIndex(x=>x.id===q.id);i<0?s.q.push(q):s.q[i]=q;s.ctx??={};if(c&&p)s.ctx[c]=p;s.published=false});edit=null;render()}catch(e){alert(e)}}
+const used=(d,id)=>Object.values(d.att).some(a=>a.subject===id);
+function delQ(id){if(used(load(),sel))return alert('Є спроби з цієї дисципліни: спершу очистіть результати.');if(confirm('Видалити завдання?')){upd(d=>{const s=d.subjects.find(x=>x.id===sel);s.q=s.q.filter(q=>q.id!==id);s.published=false});render()}}
+function delS(id){if(confirm('Видалити дисципліну та її результати?')){upd(d=>{d.subjects=d.subjects.filter(s=>s.id!==id);for(const k in d.att)if(d.att[k].subject===id)delete d.att[k]});sel=edit=null;render()}}
+function publish(id){const d=load(),s=d.subjects.find(x=>x.id===id),er=[];
+ if(!s.q.length)er.push('Немає завдань');
+ const bad=[...new Set(d.students.map(x=>x.subject).filter(n=>!d.subjects.some(y=>y.name===n)))];if(bad.length)er.push('Назви у списку студентів не збігаються з дисциплінами: '+bad.join(', '));
+ const g={};s.q.forEach(q=>q.ctx&&(g[q.ctx]=(g[q.ctx]||0)+1));for(const k in g)if(g[k]<2||g[k]>5||!s.ctx?.[k])er.push(`Пасаж «${k}»: потрібен текст і 2–5 завдань`);
+ if(er.length)return alert(er.join('\n'));upd(x=>x.subjects.find(y=>y.id===id).published=true);render()}
+
+/* Контингент */
+function students(d){return `<div class="card"><h2>Імпорт CSV (Tests.csv)</h2><p>Колонки: ПІБ; номер квитка; група; предмет; аудиторія; код (необов’язково). Перший рядок є заголовком.</p><input type="file" accept=".csv" onchange="csv(this.files[0])"><h2>Додати вручну</h2><input id="n" placeholder="Прізвище Ім’я По батькові"> <input id="b" placeholder="Квиток"> <input id="g" placeholder="Група"> <select id="s">${d.subjects.map(x=>opt(x.name,x.name)).join('')}</select> <input id="r" placeholder="Аудиторія/ТЕЦ"> <button class="p" onclick="addOne()">Додати</button></div>
+<div class="card"><p>Усього: ${d.students.length}</p><table><tr><th>ПІБ</th><th>Квиток</th><th>Група</th><th>Предмет</th><th>Аудиторія</th><th>Код</th><th></th></tr>${d.students.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.book)}</td><td>${esc(x.group)}</td><td>${esc(x.subject)}</td><td>${esc(x.room)}</td><td>${esc(x.code)}</td><td><button onclick="delSt('${x.id}')">Видалити</button></td></tr>`).join('')}</table></div>`}
+function add(rows){let skip=0;upd(d=>rows.forEach(([name,book,group,subject,room,c])=>{c=c||code();if(!name||!subject||d.students.some(s=>s.code.toLowerCase()===c.toLowerCase()||book&&s.book===book&&s.subject===subject))return skip++;d.students.push({id:uid(),name,book,group,subject,room,code:c})}));render();if(skip)alert('Пропущено неповних або дубльованих записів: '+skip)}
+function addOne(){add([[V('n'),V('b'),V('g'),V('s'),V('r')]])}
+async function csv(f){const t=(await f.text()).replace(/^\uFEFF/,''),sep=t.split('\n')[0].includes(';')?';':',';
+ add(t.split(/\r?\n/).slice(1).filter(x=>x.trim()).map(line=>[...line.matchAll(new RegExp(`(?:^|${sep})("(?:[^"]|"")*"|[^${sep}]*)`,'g'))].map(m=>m[1].replace(/^"|"$/g,'').replace(/""/g,'"').trim())))}
+function delSt(id){upd(d=>{d.students=d.students.filter(s=>s.id!==id);delete d.att[id]});render()}
+function demo(){const name='Теорія зв’язків з громадськістю';if(load().subjects.some(s=>s.name===name))return alert('Демо вже створено');
+ const Q=[['mc','Що є <b>основною метою</b> PR?','*Налагодження взаєморозуміння з громадськістю\nПрямий продаж товарів\nБухгалтерський облік'],['match','Установіть відповідність.','Пресреліз || Повідомлення для ЗМІ\nБрифінг || Коротка зустріч із журналістами\nБрендбук || Правила фірмового стилю'],['gap','PR формує [[репутацію]] та підтримує [[довіру]].','прибуток\nзнижку'],['drop','Внутрішній PR спрямований на [[*працівників|конкурентів|постачальників]].',''],['mc','Який перший крок доречний у кейсі?','*Оперативно повідомити факти\nМовчати\nЗвинуватити клієнтів','кейс1'],['mc','Хто має коментувати ситуацію?','*Визначений речник\nБудь-який працівник\nНіхто','кейс1'],['ora','Опишіть план антикризової комунікації.','Структура, аргументація, приклади']];
+ const q=Q.map(([t,x,o,c])=>({...parse(t,x,o),id:uid(),ctx:c||'',...(t==='ora'&&{max:10})}));
+ upd(d=>d.subjects.push({id:sel=uid(),name,time:30,count:7,scale:'200',ref:'<h3>Глосарій</h3><p><b>PR</b>: зв’язки з громадськістю.</p>',published:true,q,ctx:{'кейс1':'<h3>Кейс</h3><p>У соцмережах поширюється інформація про неякісну партію продукції компанії.</p>'}}));
+ const S=['Андрієнко','Василенко','Гриценко','Дяченко','Євтушенко','Захарченко','Іваненко','Кравчук','Лисенко','Марченко'],N=['Олена','Андрій','Ірина'];
+ add(Array.from({length:30},(_,i)=>[`${S[i%10]} ${N[i/10|0]}`,'КВ'+(1001+i),'ФМТП-3',name,'ТЕЦ-1','D'+String(i+1).padStart(3,'0')]))}
+
+/* Сесії, пакети, ORA */
+function sessions(d){const ora=d.students.flatMap(st=>{const a=d.att[st.id],s=a?.done&&d.subjects.find(x=>x.id===a.subject);if(!s||!a.oraMax)return[];const qs=a.ids.map(i=>s.q.find(q=>q.id===i)).filter(q=>q?.type==='ora');
+ return `<div class="card"><b>${esc(st.name)}</b> (${esc(s.name)})${qs.map(q=>`<p>${esc(q.text)}<br><i>Критерії: ${esc(q.src.opts)}</i></p><p style="white-space:pre-wrap">${esc(a.ans[q.id]||'Відповідь відсутня')}</p>`).join('')}Бал з ${a.oraMax}: <input type="number" min="0" max="${a.oraMax}" id="o${st.id}" value="${a.ora??''}" style="width:90px"> <button onclick="grade('${st.id}',${a.oraMax})">Оцінити</button></div>`});
+return `<div class="card"><h2>Сесії</h2>${d.subjects.filter(s=>s.published).map(s=>`<p>${esc(s.name)}: дата <input type="datetime-local" value="${esc(s.date)}" onchange="upd(d=>d.subjects.find(x=>x.id==='${s.id}').date=this.value)"> <button class="p" onclick="upd(d=>d.run['${s.id}']=!d.run['${s.id}']);render()">${d.run[s.id]?'Зупинити доступ':'Розпочати сесію'}</button></p>`).join('')||'Спершу опублікуйте дисципліну.'}
+<h3>Обмін між комп’ютерами</h3><button onclick="expPkg()">Експортувати пакет екзамену (.json)</button><p><label>Імпортувати результати студентів (.json) <input type="file" accept=".json" multiple onchange="impRes(this.files)"></label></p><button onclick="if(confirm('Видалити всі спроби та журнал?')){upd(d=>{d.att={};d.run={};d.log=[]});render()}">Очистити результати</button></div><h2>Черга перевірки ORA</h2>${ora.join('')||'<p>Робіт на перевірку немає.</p>'}`}
+function grade(id,max){const v=$('#o'+id).value;if(v===''||+v<0||+v>max)return alert('Введіть бал від 0 до '+max);upd(d=>d.att[id].ora=+v);render()}
+function save(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function expPkg(){const d=load();save('exam-package.json',JSON.stringify({kind:'dteu-package',subjects:d.subjects.filter(s=>s.published),students:d.students}),'application/json')}
+async function impRes(files){for(const f of files){try{const r=JSON.parse(await f.text());if(r.kind!=='dteu-results')throw 0;upd(d=>{for(const[id,a]of Object.entries(r.att)){const old=d.att[id];if(old?.done&&!a.done)continue;if(old?.ora!=null&&a.ora==null&&old.finished===a.finished)a.ora=old.ora;d.att[id]=a}
+ for(const l of r.log)if(!d.log.some(x=>x.t===l.t&&x.sid===l.sid&&x.msg===l.msg))d.log.push(l)})}catch(e){alert(f.name+': не є файлом результатів')}}render()}
+
+/* Звіти */
+function rows(d){return d.students.map(st=>{const a=d.att[st.id],s=d.subjects.find(x=>x.id===a?.subject);let status='Не з’явився',score='',final='';if(a&&s){status=!a.done?'Проходить':a.oraMax&&a.ora===null?'Очікує ORA':'Оцінено';if(status==='Оцінено'){const t=a.max+a.oraMax,p=t?(a.score+(a.ora||0))/t:0;score=a.score+(a.ora||0);final=Math.round(s.scale==='200'?100+100*p:100*p)}}
+ return[st.name,st.book,st.group,st.subject,st.room,status,score,final,d.log.filter(l=>l.sid===st.id).length]})}
+const HEAD=['ПІБ','Квиток','Група','Предмет','Аудиторія','Статус','Тестовий бал','Оцінка за шкалою','Порушення'];
+function reports(d){const r=rows(d),f=r.filter(x=>x[7]!==''),names=[...new Set(f.map(x=>x[3]))];
+ return `<div class="card np"><p>Учасників: <b>${r.length}</b>. Оцінено: <b>${f.length}</b>. Виконання: <b>${r.length?Math.round(100*f.length/r.length):0}%</b></p>${names.map(n=>{const g=f.filter(x=>x[3]===n),avg=g.reduce((s,x)=>s+x[7],0)/g.length,max=d.subjects.find(s=>s.name===n)?.scale==='100'?100:200;return `<p>${esc(n)}: середній бал ${avg.toFixed(1)}</p><div class="bar" style="width:${100*avg/max}%"></div>`}).join('')}<button class="p" onclick="expCsv()">Відомість CSV</button> <button onclick="print()">Друкувати</button></div>
+<div class="card"><h2>Екзаменаційна відомість ДТЕУ</h2><p>Дата формування: ${new Date().toLocaleDateString('uk')}</p><table><tr>${HEAD.map(h=>`<th>${h}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table><p>Екзаменатор: ______________ Відповідальний за ТЕЦ: ______________</p></div>`}
+function expCsv(){const q=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};save('vidomist.csv','\uFEFF'+[HEAD,...rows(load())].map(r=>r.map(q).join(';')).join('\r\n'),'text/csv')}
+
+addEventListener('storage',e=>{if(e.key===KEY&&(cur===3||cur===2&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)))render()});
+if(sessionStorage.getItem('adm')||prompt('PIN екзаменатора')==='2026'){sessionStorage.setItem('adm',1);render()}else $('#m').textContent='Доступ заборонено. Оновіть сторінку та введіть PIN.';
+</script></body></html>
